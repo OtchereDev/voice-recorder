@@ -1,0 +1,36 @@
+Features:
+Imaging Modality Vocabularies
+
+- Use an opensource medical dictionary instead of hard coded values but hard coded values can be used to enhance it
+- CT scan terminology with anatomy-specific language
+- MRI sequences and protocol vocabulary
+- X-ray positioning and technique terms
+- Ultrasound terminology and measurements
+- Nuclear medicine and PET scan vocabulary
+- Mammography specific terms and BI-RADS
+- Interventional radiology procedure terms
+  Anatomy-Specific Recognition
+- Organ system vocabularies (cardiovascular, pulmonary, GI, etc.)
+- Anatomical landmarks and orientation terms
+- Cross-sectional anatomy for CT/MRI
+- Radiographic anatomy positioning terms
+- Pathological anatomy and variants
+  Measurement Recognition
+- Dimensional measurements (mm, cm with automatic conversion)
+- Hounsfield Units for CT density
+- SUV values for PET scans
+- Angle measurements for orthopedic imaging
+- Volume calculations and ratios
+- Contrast timing and enhancement patterns
+
+Pathology Terminology
+
+- Lesion descriptors (hypoechoic, hyperintense, etc.)
+- Enhancement patterns (arterial, venous, delayed)
+- Morphology terms (lobulated, spiculated, etc.)
+- Distribution patterns (symmetric, asymmetric)
+- Signal characteristics for MRI
+
+Formatting commands ("Bold that", "Make list", "Insert table")
+
+- Correction commands ("Scratch that", "Select previous sentence", "New paragraph")

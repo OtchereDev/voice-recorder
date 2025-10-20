@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Radiology Speech-to-Text</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+        min-height: 100vh;
+        color: #333;
+      }
+
+      .container {
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+
+      .header {
+        text-align: center;
+        margin-bottom: 30px;
+        color: white;
+      }
+
+      .header h1 {
+        font-size: 2.8em;
+        margin-bottom: 10px;
+        text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+      }
+
+      .header .subtitle {
+        font-size: 1.2em;
+        opacity: 0.9;
+        margin-bottom: 5px;
+      }
+
+      .header .vocab-info {
+        font-size: 0.9em;
+        opacity: 0.8;
+      }
+
+      .main-panel {
+        background: white;
+        border-radius: 15px;
+        padding: 30px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        margin-bottom: 20px;
+      }
+
+      .controls {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 20px;
+        margin-bottom: 30px;
+        flex-wrap: wrap;
+      }
+
+      .record-btn {
+        background: linear-gradient(45deg, #e74c3c, #c0392b);
+        color: white;
+        border: none;
+        border-radius: 50px;
+        padding: 15px 30px;
+        font-size: 1.2em;
+        font-weight: bold;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        box-shadow: 0 4px 15px rgba(231, 76, 60, 0.4);
+      }
+
+      .record-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(231, 76, 60, 0.6);
+      }
+
+      .record-btn.recording {
+        background: linear-gradient(45deg, #27ae60, #2ecc71);
+        animation: pulse 2s infinite;
+      }
+
+      @keyframes pulse {
+        0% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.05);
+        }
+        100% {
+          transform: scale(1);
+        }
+      }
+
+      .status {
+        text-align: center;
+        margin-bottom: 20px;
+        padding: 10px;
+        border-radius: 8px;
+        font-weight: bold;
+      }
+
+      .status.success {
+        background: #d4edda;
+        color: #155724;
+      }
+      .status.error {
+        background: #f8d7da;
+        color: #721c24;
+      }
+      .status.info {
+        background: #d1ecf1;
+        color: #0c5460;
+      }
+
+      .transcription-area {
+        background: #f8f9fa;
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 20px;
+        min-height: 300px;
+        max-height: 400px;
+        overflow-y: auto;
+      }
+
+      .transcription-item {
+        background: white;
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 15px;
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        border-left: 4px solid #1e3c72;
+      }
+
+      .transcription-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 15px;
+        font-size: 0.9em;
+        color: #666;
+      }
+
+      .timestamp {
+        font-weight: bold;
+      }
+
+      .processing-time {
+        background: #e9ecef;
+        padding: 2px 8px;
+        border-radius: 12px;
+        font-size: 0.8em;
+      }
+
+      .transcription-text {
+        font-size: 1.1em;
+        line-height: 1.6;
+        color: #333;
+        margin-bottom: 15px;
+      }
+
+      .radiology-metadata {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 15px;
+        margin-top: 15px;
+      }
+
+      .metadata-section {
+        background: #f8f9fa;
+        padding: 10px;
+        border-radius: 5px;
+        border-left: 3px solid #1e3c72;
+      }
+
+      .metadata-title {
+        font-weight: bold;
+        font-size: 0.9em;
+        color: #1e3c72;
+        margin-bottom: 5px;
+      }
+
+      .metadata-content {
+        font-size: 0.8em;
+        color: #666;
+      }
+
+      .metadata-content .tag {
+        display: inline-block;
+        background: #e3f2fd;
+        color: #1976d2;
+        padding: 2px 6px;
+        border-radius: 3px;
+        margin: 2px;
+        font-size: 0.7em;
+      }
+
+      .command-indicator {
+        background: #fff3cd;
+        border: 1px solid #ffeaa7;
+        color: #856404;
+        padding: 8px 12px;
+        border-radius: 5px;
+        margin-bottom: 10px;
+        font-size: 0.9em;
+      }
+
+      .terminology-applied {
+        background: #d4edda;
+        border: 1px solid #c3e6cb;
+        color: #155724;
+        padding: 8px 12px;
+        border-radius: 5px;
+        margin-top: 10px;
+        font-size: 0.8em;
+        max-height: 100px;
+        overflow-y: auto;
+      }
+
+      .sidebar {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 20px;
+        margin-top: 20px;
+      }
+
+      .stats-panel,
+      .vocab-panel {
+        background: white;
+        border-radius: 15px;
+        padding: 20px;
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+      }
+
+      .panel-title {
+        font-size: 1.2em;
+        font-weight: bold;
+        color: #1e3c72;
+        margin-bottom: 15px;
+        text-align: center;
+      }
+
+      .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        gap: 15px;
+      }
+
+      .stat-item {
+        text-align: center;
+        padding: 15px;
+        background: #f8f9fa;
+        border-radius: 8px;
+      }
+
+      .stat-value {
+        font-size: 2em;
+        font-weight: bold;
+        color: #1e3c72;
+      }
+
+      .stat-label {
+        font-size: 0.9em;
+        color: #666;
+        margin-top: 5px;
+      }
+
+      .vocab-categories {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 10px;
+      }
+
+      .vocab-category {
+        background: #f8f9fa;
+        padding: 10px;
+        border-radius: 5px;
+        text-align: center;
+      }
+
+      .vocab-count {
+        font-size: 1.5em;
+        font-weight: bold;
+        color: #1e3c72;
+      }
+
+      .vocab-label {
+        font-size: 0.8em;
+        color: #666;
+      }
+
+      .audio-visualizer {
+        width: 100%;
+        height: 60px;
+        background: #f8f9fa;
+        border-radius: 8px;
+        margin: 10px 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .visualizer-bar {
+        width: 4px;
+        background: #1e3c72;
+        margin: 0 1px;
+        border-radius: 2px;
+        transition: height 0.1s ease;
+      }
+
+      .recording-indicator {
+        display: none;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        color: #27ae60;
+        font-weight: bold;
+        margin-bottom: 10px;
+      }
+
+      .recording-indicator.active {
+        display: flex;
+      }
+
+      .recording-dot {
+        width: 12px;
+        height: 12px;
+        background: #e74c3c;
+        border-radius: 50%;
+        animation: blink 1s infinite;
+      }
+
+      @keyframes blink {
+        0%,
+        50% {
+          opacity: 1;
+        }
+        51%,
+        100% {
+          opacity: 0;
+        }
+      }
+
+      .clear-btn {
+        background: #6c757d;
+        color: white;
+        border: none;
+        border-radius: 25px;
+        padding: 8px 16px;
+        font-size: 0.9em;
+        cursor: pointer;
+        transition: background 0.3s ease;
+      }
+
+      .clear-btn:hover {
+        background: #5a6268;
+      }
+
+      @media (max-width: 768px) {
+        .container {
+          padding: 10px;
+        }
+        .header h1 {
+          font-size: 2.2em;
+        }
+        .controls {
+          flex-direction: column;
+        }
+        .sidebar {
+          grid-template-columns: 1fr;
+        }
+        .radiology-metadata {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <h1>🏥 Radiology Speech-to-Text</h1>
+        <div class="subtitle">
+          Advanced Medical Transcription with Radiology Terminology
+        </div>
+        <div class="vocab-info" id="vocabInfo">Loading vocabulary...</div>
+      </div>
+
+      <div class="main-panel">
+        <div class="controls">
+          <button id="recordBtn" class="record-btn">🎤 Start Recording</button>
+          <button id="clearBtn" class="clear-btn">Clear Transcriptions</button>
+        </div>
+
+        <div id="status" class="status" style="display: none"></div>
+
+        <div class="recording-indicator" id="recordingIndicator">
+          <div class="recording-dot"></div>
+          <span>Recording radiology dictation...</span>
+        </div>
+
+        <div class="audio-visualizer" id="visualizer"></div>
+
+        <div class="transcription-area" id="transcriptionArea">
+          <p style="text-align: center; color: #666; font-style: italic">
+            Click "Start Recording" to begin radiology transcription
+          </p>
+        </div>
+      </div>
+
+      <div class="sidebar">
+        <div class="stats-panel">
+          <div class="panel-title">📊 Session Statistics</div>
+          <div class="stats-grid">
+            <div class="stat-item">
+              <div class="stat-value" id="transcriptions">0</div>
+              <div class="stat-label">Transcriptions</div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-value" id="commandsProcessed">0</div>
+              <div class="stat-label">Commands</div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-value" id="termsCorrected">0</div>
+              <div class="stat-label">Terms Enhanced</div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-value" id="avgTime">0.0s</div>
+              <div class="stat-label">Avg Time</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="vocab-panel">
+          <div class="panel-title">📚 Vocabulary Loaded</div>
+          <div class="vocab-categories" id="vocabCategories">
+            <div class="vocab-category">
+              <div class="vocab-count" id="ctTerms">-</div>
+              <div class="vocab-label">CT Terms</div>
+            </div>
+            <div class="vocab-category">
+              <div class="vocab-count" id="mriTerms">-</div>
+              <div class="vocab-label">MRI Terms</div>
+            </div>
+            <div class="vocab-category">
+              <div class="vocab-count" id="anatomyTerms">-</div>
+              <div class="vocab-label">Anatomy</div>
+            </div>
+            <div class="vocab-category">
+              <div class="vocab-count" id="pathologyTerms">-</div>
+              <div class="vocab-label">Pathology</div>
+            </div>
+            <div class="vocab-category">
+              <div class="vocab-count" id="totalTerms">-</div>
+              <div class="vocab-label">Total Terms</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      class RadiologyTranscriber {
+        constructor() {
+          this.socket = io();
+          this.mediaRecorder = null;
+          this.audioStream = null;
+          this.isRecording = false;
+          this.audioChunks = [];
+          this.recordingTimer = null;
+          this.chunkInterval = 5000; // 5 seconds
+
+          this.initializeElements();
+          this.initializeSocket();
+          this.initializeAudioVisualizer();
+          this.requestStats();
+          this.requestVocabulary();
+        }
+
+        initializeElements() {
+          this.recordBtn = document.getElementById("recordBtn");
+          this.clearBtn = document.getElementById("clearBtn");
+          this.status = document.getElementById("status");
+          this.transcriptionArea = document.getElementById("transcriptionArea");
+          this.recordingIndicator =
+            document.getElementById("recordingIndicator");
+
+          this.recordBtn.addEventListener("click", () =>
+            this.toggleRecording()
+          );
+          this.clearBtn.addEventListener("click", () =>
+            this.clearTranscriptions()
+          );
+        }
+
+        initializeSocket() {
+          this.socket.on("connect", () => {
+            this.showStatus(
+              "Connected to radiology transcription service",
+              "success"
+            );
+          });
+
+          this.socket.on("disconnect", () => {
+            this.showStatus("Disconnected from service", "error");
+          });
+
+          this.socket.on("status", (data) => {
+            this.showStatus(data.message, data.type);
+            if (data.vocabulary_size) {
+              document.getElementById(
+                "vocabInfo"
+              ).textContent = `${data.vocabulary_size.toLocaleString()} medical terms loaded`;
+            }
+          });
+
+          this.socket.on("transcription_result", (result) => {
+            this.handleTranscriptionResult(result);
+          });
+
+          this.socket.on("stats_update", (stats) => {
+            this.updateStats(stats);
+          });
+
+          this.socket.on("vocabulary_info", (vocab) => {
+            this.updateVocabulary(vocab);
+          });
+        }
+
+        initializeAudioVisualizer() {
+          const visualizer = document.getElementById("visualizer");
+          for (let i = 0; i < 50; i++) {
+            const bar = document.createElement("div");
+            bar.className = "visualizer-bar";
+            bar.style.height = "5px";
+            visualizer.appendChild(bar);
+          }
+        }
+
+        async toggleRecording() {
+          if (!this.isRecording) {
+            await this.startRecording();
+          } else {
+            this.stopRecording();
+          }
+        }
+
+        async startRecording() {
+          try {
+            this.audioStream = await navigator.mediaDevices.getUserMedia({
+              audio: {
+                sampleRate: 16000,
+                channelCount: 1,
+                echoCancellation: true,
+                noiseSuppression: true,
+              },
+            });
+
+            this.mediaRecorder = new MediaRecorder(this.audioStream, {
+              mimeType: "audio/webm;codecs=opus",
+            });
+
+            this.mediaRecorder.ondataavailable = (event) => {
+              if (event.data.size > 0) {
+                this.audioChunks.push(event.data);
+              }
+            };
+
+            this.mediaRecorder.onstop = () => {
+              this.processAudioChunks();
+              this.audioChunks = [];
+            };
+
+            this.mediaRecorder.start(1000);
+            this.isRecording = true;
+
+            this.recordBtn.textContent = "⏹️ Stop Recording";
+            this.recordBtn.classList.add("recording");
+            this.recordingIndicator.classList.add("active");
+            this.showStatus("Recording radiology dictation...", "info");
+
+            this.startAudioVisualization();
+
+            this.recordingTimer = setInterval(() => {
+              if (
+                this.mediaRecorder.state === "recording" &&
+                this.audioChunks.length > 0
+              ) {
+                this.processAudioChunks();
+                this.audioChunks = [];
+              }
+            }, this.chunkInterval);
+          } catch (error) {
+            console.error("Error accessing microphone:", error);
+            this.showStatus(
+              "Error accessing microphone. Please check permissions.",
+              "error"
+            );
+          }
+        }
+
+        stopRecording() {
+          if (this.mediaRecorder && this.isRecording) {
+            this.mediaRecorder.stop();
+            this.audioStream.getTracks().forEach((track) => track.stop());
+
+            if (this.recordingTimer) {
+              clearInterval(this.recordingTimer);
+              this.recordingTimer = null;
+            }
+
+            this.isRecording = false;
+
+            this.recordBtn.textContent = "🎤 Start Recording";
+            this.recordBtn.classList.remove("recording");
+            this.recordingIndicator.classList.remove("active");
+            this.showStatus("Recording stopped", "info");
+
+            this.stopAudioVisualization();
+          }
+        }
+
+        startAudioVisualization() {
+          const audioContext = new (window.AudioContext ||
+            window.webkitAudioContext)();
+          const analyser = audioContext.createAnalyser();
+          const source = audioContext.createMediaStreamSource(this.audioStream);
+
+          source.connect(analyser);
+          analyser.fftSize = 256;
+
+          const bufferLength = analyser.frequencyBinCount;
+          const dataArray = new Uint8Array(bufferLength);
+          const bars = document.querySelectorAll(".visualizer-bar");
+
+          const draw = () => {
+            if (!this.isRecording) return;
+
+            analyser.getByteFrequencyData(dataArray);
+
+            bars.forEach((bar, index) => {
+              const value = dataArray[index] || 0;
+              const height = Math.max(5, (value / 255) * 50);
+              bar.style.height = height + "px";
+            });
+
+            requestAnimationFrame(draw);
+          };
+
+          draw();
+        }
+
+        stopAudioVisualization() {
+          const bars = document.querySelectorAll(".visualizer-bar");
+          bars.forEach((bar) => {
+            bar.style.height = "5px";
+          });
+        }
+
+        async processAudioChunks() {
+          if (this.audioChunks.length === 0) return;
+
+          console.log(`Processing ${this.audioChunks.length} audio chunks`);
+          const audioBlob = new Blob(this.audioChunks, {
+            type: "audio/webm;codecs=opus",
+          });
+          console.log(`Created audio blob: ${audioBlob.size} bytes`);
+
+          try {
+            // Better error handling for audio processing
+            if (audioBlob.size < 1000) {
+              console.log("Audio blob too small, skipping");
+              return;
+            }
+
+            const arrayBuffer = await audioBlob.arrayBuffer();
+            console.log(`Audio array buffer: ${arrayBuffer.byteLength} bytes`);
+
+            // More robust base64 encoding
+            const uint8Array = new Uint8Array(arrayBuffer);
+            const chunkSize = 8192; // Process in chunks to avoid memory issues
+            let base64String = "";
+
+            for (let i = 0; i < uint8Array.length; i += chunkSize) {
+              const chunk = uint8Array.slice(i, i + chunkSize);
+              let binary = "";
+              for (let j = 0; j < chunk.length; j++) {
+                binary += String.fromCharCode(chunk[j]);
+              }
+              base64String += btoa(binary);
+            }
+
+            console.log(
+              `Sending base64 audio: ${base64String.length} characters`
+            );
+
+            // Send to server with validation
+            this.socket.emit("audio_data", {
+              audio: base64String,
+              originalSize: audioBlob.size,
+              mimeType: "audio/webm;codecs=opus",
+              chunks: this.audioChunks.length,
+            });
+          } catch (error) {
+            console.error("Error processing audio:", error);
+            this.showStatus("Error processing audio", "error");
+          }
+        }
+
+        handleTranscriptionResult(result) {
+          if (result.success) {
+            this.addTranscription(result);
+            this.requestStats();
+          } else {
+            this.showStatus(`Transcription error: ${result.error}`, "error");
+          }
+        }
+
+        addTranscription(result) {
+          const transcriptionItem = document.createElement("div");
+          transcriptionItem.className = "transcription-item";
+
+          const timestamp = new Date(result.timestamp).toLocaleTimeString();
+          const hasText = result.processed_text && result.processed_text.trim();
+
+          let commandHtml = "";
+          if (result.command) {
+            commandHtml = `<div class="command-indicator">🎤 Voice Command: ${result.command}</div>`;
+          }
+
+          let terminologyHtml = "";
+          if (
+            result.terminology_applied &&
+            result.terminology_applied.length > 0
+          ) {
+            const terms = result.terminology_applied.slice(0, 5).join(", ");
+            const moreText =
+              result.terminology_applied.length > 5
+                ? ` and ${result.terminology_applied.length - 5} more...`
+                : "";
+            terminologyHtml = `<div class="terminology-applied">✨ Enhanced: ${terms}${moreText}</div>`;
+          }
+
+          let metadataHtml = "";
+          if (
+            result.modalities_detected ||
+            result.anatomy_mentioned ||
+            result.measurements_found
+          ) {
+            metadataHtml = `
+                        <div class="radiology-metadata">
+                            ${
+                              result.modalities_detected &&
+                              result.modalities_detected.length > 0
+                                ? `
+                                <div class="metadata-section">
+                                    <div class="metadata-title">Modalities</div>
+                                    <div class="metadata-content">
+                                        ${result.modalities_detected
+                                          .map(
+                                            (m) =>
+                                              `<span class="tag">${m}</span>`
+                                          )
+                                          .join("")}
+                                    </div>
+                                </div>
+                            `
+                                : ""
+                            }
+                            ${
+                              result.anatomy_mentioned &&
+                              result.anatomy_mentioned.length > 0
+                                ? `
+                                <div class="metadata-section">
+                                    <div class="metadata-title">Anatomy</div>
+                                    <div class="metadata-content">
+                                        ${result.anatomy_mentioned
+                                          .map(
+                                            (a) =>
+                                              `<span class="tag">${a}</span>`
+                                          )
+                                          .join("")}
+                                    </div>
+                                </div>
+                            `
+                                : ""
+                            }
+                            ${
+                              result.measurements_found &&
+                              result.measurements_found.length > 0
+                                ? `
+                                <div class="metadata-section">
+                                    <div class="metadata-title">Measurements</div>
+                                    <div class="metadata-content">
+                                        ${result.measurements_found
+                                          .map(
+                                            (m) =>
+                                              `<span class="tag">${m}</span>`
+                                          )
+                                          .join("")}
+                                    </div>
+                                </div>
+                            `
+                                : ""
+                            }
+                        </div>
+                    `;
+          }
+
+          transcriptionItem.innerHTML = `
+                    <div class="transcription-header">
+                        <span class="timestamp">${timestamp}</span>
+                        <span class="processing-time">${result.processing_time.toFixed(
+                          2
+                        )}s</span>
+                    </div>
+                    ${commandHtml}
+                    <div class="transcription-text">
+                        ${
+                          hasText
+                            ? result.processed_text
+                            : '<em style="color: #999;">No speech detected</em>'
+                        }
+                    </div>
+                    ${
+                      result.raw_text !== result.processed_text &&
+                      result.raw_text
+                        ? `
+                        <div style="margin-top: 10px; padding: 10px; background: #f1f3f4; border-radius: 5px; font-size: 0.9em; color: #666;">
+                            <strong>Original:</strong> ${result.raw_text}
+                        </div>
+                    `
+                        : ""
+                    }
+                    ${terminologyHtml}
+                    ${metadataHtml}
+                `;
+
+          if (!hasText) {
+            transcriptionItem.style.borderLeft = "4px solid #ffc107";
+            transcriptionItem.style.background = "#fff9e6";
+          }
+
+          if (this.transcriptionArea.querySelector("p")) {
+            this.transcriptionArea.innerHTML = "";
+          }
+
+          this.transcriptionArea.insertBefore(
+            transcriptionItem,
+            this.transcriptionArea.firstChild
+          );
+
+          const items = this.transcriptionArea.querySelectorAll(
+            ".transcription-item"
+          );
+          if (items.length > 10) {
+            items[items.length - 1].remove();
+          }
+        }
+
+        clearTranscriptions() {
+          this.transcriptionArea.innerHTML = `
+                    <p style="text-align: center; color: #666; font-style: italic;">
+                        Transcriptions cleared. Click "Start Recording" to begin radiology dictation.
+                    </p>
+                `;
+        }
+
+        showStatus(message, type) {
+          this.status.textContent = message;
+          this.status.className = `status ${type}`;
+          this.status.style.display = "block";
+
+          setTimeout(() => {
+            this.status.style.display = "none";
+          }, 5000);
+        }
+
+        requestStats() {
+          this.socket.emit("get_stats");
+        }
+
+        requestVocabulary() {
+          this.socket.emit("get_vocabulary");
+        }
+
+        updateStats(stats) {
+          document.getElementById("transcriptions").textContent =
+            stats.transcriptions;
+          document.getElementById("commandsProcessed").textContent =
+            stats.commands_processed;
+          document.getElementById("termsCorrected").textContent =
+            stats.terms_corrected;
+          document.getElementById("avgTime").textContent =
+            stats.avg_processing_time + "s";
+        }
+
+        updateVocabulary(vocab) {
+          document.getElementById("ctTerms").textContent = vocab.ct_terms;
+          document.getElementById("mriTerms").textContent = vocab.mri_terms;
+          document.getElementById("anatomyTerms").textContent =
+            vocab.anatomy_terms;
+          document.getElementById("pathologyTerms").textContent =
+            vocab.pathology_terms;
+          document.getElementById("totalTerms").textContent =
+            vocab.total_terms.toLocaleString();
+
+          document.getElementById(
+            "vocabInfo"
+          ).textContent = `${vocab.total_terms.toLocaleString()} radiology terms loaded`;
+        }
+      }
+
+      // Initialize the application when page loads
+      document.addEventListener("DOMContentLoaded", () => {
+        new RadiologyTranscriber();
+      });
+    </script>
+  </body>
+</html>
